@@ -1,0 +1,137 @@
+import tkinter as tk
+from tkinter import ttk, filedialog, messagebox
+import os
+import threading
+import json
+from processing_core import process_masks_to_vectors
+
+# Varsayılan Ayarlar
+DEFAULT_SETTINGS = {
+    'data_dir': 'd:/Semiautomatic_Bulding_Segmentation/Data/05_Oriantation_File',
+    'output_dir': 'd:/Semiautomatic_Bulding_Segmentation/Data/04_New_Raster',
+    'morph_kernel_size': 3,
+    'point_conversion_threshold_sqm': 200.0,
+    'min_polygon_area_sqm': 40.0,
+    'square_up_polygons': True
+}
+
+SETTINGS_FILE = 'settings.json'
+
+def load_settings():
+    """Uygulama ayarlarını JSON dosyasından yükler."""
+    if os.path.exists(SETTINGS_FILE):
+        with open(SETTINGS_FILE, 'r') as f:
+            try:
+                settings = json.load(f)
+                return settings
+            except json.JSONDecodeError:
+                return DEFAULT_SETTINGS
+    return DEFAULT_SETTINGS
+
+def save_settings(settings):
+    """Uygulama ayarlarını JSON dosyasına kaydeder."""
+    with open(SETTINGS_FILE, 'w') as f:
+        json.dump(settings, f, indent=4)
+
+def browse_dir(var):
+    """Kullanıcının klasör seçmesini sağlar ve etiketi günceller."""
+    directory = filedialog.askdirectory()
+    if directory:
+        var.set(os.path.normpath(directory))
+
+def get_current_settings():
+    """GUI'deki değerleri alarak bir sözlük oluşturur."""
+    return {
+        'data_dir': config_data['data_dir'].get(),
+        'output_dir': config_data['output_dir'].get(),
+        'morph_kernel_size': int(config_data['morph_kernel_size'].get()),
+        'point_conversion_threshold_sqm': float(config_data['point_conversion_threshold_sqm'].get()),
+        'min_polygon_area_sqm': float(config_data['min_polygon_area_sqm'].get()),
+        'square_up_polygons': config_data['square_up_polygons'].get()
+    }
+
+def run_processing():
+    """İşlem düğmesine basıldığında çalışır."""
+    current_settings = get_current_settings()
+    save_settings(current_settings)
+
+    console_text.delete(1.0, tk.END)
+    
+    # GUI'nin konsol çıktısını işlemek için bir fonksiyon tanımlıyoruz
+    def console_callback(message):
+        console_text.insert(tk.END, message)
+        console_text.see(tk.END)
+    
+    process_thread = threading.Thread(target=lambda: process_masks_to_vectors(current_settings, console_callback))
+    process_thread.daemon = True
+    process_thread.start()
+
+def save_current_settings_gui():
+    """GUI üzerindeki 'Ayarları Kaydet' butonu için."""
+    current_settings = get_current_settings()
+    save_settings(current_settings)
+    messagebox.showinfo("Ayarlar Kaydedildi", "Mevcut ayarlar kaydedildi.")
+
+# --- Arayüz Elemanları ---
+root = tk.Tk()
+root.title("Bina Vektörleştirme Aracı")
+root.geometry("600x450")
+
+# Ayarları yükle ve GUI değişkenlerine ata
+app_settings = load_settings()
+config_data = {
+    'data_dir': tk.StringVar(value=app_settings['data_dir']),
+    'output_dir': tk.StringVar(value=app_settings['output_dir']),
+    'morph_kernel_size': tk.StringVar(value=str(app_settings['morph_kernel_size'])),
+    'point_conversion_threshold_sqm': tk.StringVar(value=str(app_settings['point_conversion_threshold_sqm'])),
+    'min_polygon_area_sqm': tk.StringVar(value=str(app_settings['min_polygon_area_sqm'])),
+    'square_up_polygons': tk.BooleanVar(value=app_settings['square_up_polygons'])
+}
+
+frame = ttk.Frame(root, padding="10")
+frame.pack(fill="both", expand=True)
+
+# Girdi Klasörü Ayarı
+ttk.Label(frame, text="Girdi Klasörü:").grid(row=0, column=0, sticky="w", pady=5)
+entry_data = ttk.Entry(frame, textvariable=config_data['data_dir'], width=50)
+entry_data.grid(row=0, column=1, padx=5)
+ttk.Button(frame, text="Gözat", command=lambda: browse_dir(config_data['data_dir'])).grid(row=0, column=2)
+
+# Çıktı Klasörü Ayarı
+ttk.Label(frame, text="Çıktı Klasörü:").grid(row=1, column=0, sticky="w", pady=5)
+entry_output = ttk.Entry(frame, textvariable=config_data['output_dir'], width=50)
+entry_output.grid(row=1, column=1, padx=5)
+ttk.Button(frame, text="Gözat", command=lambda: browse_dir(config_data['output_dir'])).grid(row=1, column=2)
+
+# Ayar kutuları
+ttk.Label(frame, text="Kernel Boyutu:").grid(row=2, column=0, sticky="w", pady=5)
+ttk.Entry(frame, textvariable=config_data['morph_kernel_size'], width=10).grid(row=2, column=1, sticky="w")
+
+ttk.Label(frame, text="Noktaya Dönüştürme Eşiği (m²):").grid(row=3, column=0, sticky="w", pady=5)
+ttk.Entry(frame, textvariable=config_data['point_conversion_threshold_sqm'], width=10).grid(row=3, column=1, sticky="w")
+
+ttk.Label(frame, text="Minimum Alan Eşiği (m²):").grid(row=4, column=0, sticky="w", pady=5)
+ttk.Entry(frame, textvariable=config_data['min_polygon_area_sqm'], width=10).grid(row=4, column=1, sticky="w")
+
+# Yuvarlama Ayarı
+ttk.Checkbutton(frame, text="Poligonları Yuvarla", variable=config_data['square_up_polygons']).grid(row=5, column=0, columnspan=2, sticky="w", pady=5)
+
+# İşlem butonu
+ttk.Button(root, text="İşlemi Başlat", command=run_processing).pack(pady=10)
+
+# Konsol çıktı alanı
+console_text = tk.Text(root, height=10, width=80)
+console_text.pack(pady=10)
+
+# Konsol çıktısını yönlendir
+class ConsoleRedirector:
+    def write(self, s):
+        console_text.insert(tk.END, s)
+        console_text.see(tk.END)
+    def flush(self):
+        pass
+
+import sys
+sys.stdout = ConsoleRedirector()
+
+root.mainloop()

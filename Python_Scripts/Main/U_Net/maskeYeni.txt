@@ -1,0 +1,35 @@
+import os
+from PIL import Image
+
+def invert_masks(input_folder, output_folder, output_format="png"):
+    """
+    Massachusetts Buildings Dataset maskelerini tersine çevirir (invert).
+    Beyaz -> Siyah, Siyah -> Beyaz
+    """
+    # Çıkış klasörünü oluştur
+    os.makedirs(output_folder, exist_ok=True)
+
+    # Klasördeki tüm dosyaları işle
+    for filename in os.listdir(input_folder):
+        if filename.lower().endswith((".png", ".jpg", ".jpeg", ".tif", ".bmp")):
+            # Resmi aç
+            img_path = os.path.join(input_folder, filename)
+            img = Image.open(img_path).convert("L")  # grayscale açıyoruz
+
+            # Maskeyi invert et (255 - pixel_value)
+            inverted = Image.eval(img, lambda x: 255 - x)
+
+            # Yeni dosya adı
+            new_filename = os.path.splitext(filename)[0] + f".{output_format}"
+            save_path = os.path.join(output_folder, new_filename)
+
+            # Kaydet
+            inverted.save(save_path)
+
+            print(f"Kaydedildi: {save_path}")
+
+# ÖRNEK KULLANIM
+input_folder = r"D://derinOgrenme//png//val_labels"   # Orijinal maskelerin olduğu klasör
+output_folder = r"D://derinOgrenme//png//val_labels_ters"  # Yeni maskelerin kaydedileceği klasör
+invert_masks(input_folder, output_folder, output_format="png")
+
